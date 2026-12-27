@@ -1,29 +1,37 @@
 #!/bin/bash -l
-# Based on the SLURM submission script used for production HPC runs.
-# Site-specific values have been replaced with <PLACEHOLDER> entries for public release.
-
+# SLURM driver job. Submit from workflow/ after editing params-file.yaml.
+# Customize driver resources/account/partition for your cluster.
 #SBATCH --job-name=gwas_nextflow
-#SBATCH --output=<PATH_TO_LOG_DIR>/gwas_output_%j.txt
-#SBATCH --error=<PATH_TO_LOG_DIR>/gwas_error_%j.txt
-#SBATCH --mem=<MEMORY_GB>G
-#SBATCH --cpus-per-task=<NUM_CPUS>
-#SBATCH --mail-user=<YOUR_EMAIL>
-#SBATCH --mail-type=ALL
-#SBATCH --partition=<PARTITION_NAME>
-#SBATCH --nodelist=<NODE_NAME>   # Remove this line if you don't need a specific node
+#SBATCH --output=gwas_driver_%j.log
+#SBATCH --error=gwas_driver_%j.err
+#SBATCH --mem=4G
+#SBATCH --cpus-per-task=1
+#SBATCH --time=24:00:00
 
-# Set temporary directory (required on most HPC systems)
-export TMPDIR="<PATH_TO_TMP_DIR>"
+set -euo pipefail
 
-# Load modules (adjust module names/versions for your cluster)
-source /etc/profile.d/modules.sh
-module purge
+# Optional scratch directory for this driver and every task:
+#   GWAS_TMPDIR=/scratch/$USER sbatch nextflow_cra.sh
+# Overrides "tmpdir" in params-file.yaml. Leave unset to use that value.
+tmp_args=()
+if [[ -n "${GWAS_TMPDIR:-}" ]]; then
+    export TMPDIR="$GWAS_TMPDIR"
+    mkdir -p "$TMPDIR"
+    tmp_args=(--tmpdir "$GWAS_TMPDIR")
+fi
+
+if ! type module >/dev/null 2>&1; then
+    source /etc/profile.d/modules.sh
+fi
 module load java/17
-module load R/4.3.2
 module load nextflow
 
-# Navigate to the workflow directory
-cd <PATH_TO_REPO>/workflow
+cd "${SLURM_SUBMIT_DIR:-$PWD}"
+[[ -f main.nf && -f params-file.yaml ]] || {
+    echo "Submit this driver from workflow/." >&2
+    exit 1
+}
 
-# Run Nextflow
-nextflow run main.nf -params-file params-file.yaml -profile slurm -resume
+nextflow run main.nf -params-file params-file.yaml -profile slurm -resume \
+    -with-trace -with-report -with-timeline \
+    ${tmp_args[@]+"${tmp_args[@]}"}

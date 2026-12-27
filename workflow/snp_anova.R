@@ -1,4 +1,7 @@
 args <- commandArgs(trailingOnly=TRUE)
+if (length(args) != 5L) {
+  stop("Usage: Rscript snp_anova.R PLINK_PREFIX PHENOTYPE START END BATCH")
+}
 plink_prefix <- args[1]
 pheno_file <- args[2]
 start_idx <- as.numeric(args[3])
@@ -12,7 +15,7 @@ library(snpStats)
 # Example:
 #   .libPaths(c("/cluster/r-libs/4.3.2", .libPaths()))
 
-phenotype_data <- fread(pheno_file)
+phenotype_data <- fread(pheno_file, colClasses = list(character = "IID"))
 
 # --- Validate phenotype file has all required columns -----------------------
 required_cols <- c("IID", "Cluster", "Age", "Sex",
@@ -24,19 +27,33 @@ if (length(missing_cols) > 0) {
 }
 
 phenotype_data$IID <- as.character(phenotype_data$IID)
+if (anyNA(phenotype_data$IID) || any(!nzchar(phenotype_data$IID)) ||
+    anyDuplicated(phenotype_data$IID)) {
+  stop("Phenotype IID values must be nonmissing and unique")
+}
 phenotype_data$Cluster <- as.factor(phenotype_data$Cluster)
 phenotype_data$numeric_cluster <- as.numeric(phenotype_data$Cluster)
 
 # --- Read SNP metadata from .bim --------------------------------------------
 bim_file <- paste0(plink_prefix, ".bim")
-snp_info <- fread(bim_file, header = FALSE)
+snp_info <- fread(bim_file, header = FALSE, colClasses = list(character = 2L))
 colnames(snp_info) <- c("chromosome", "snp_id", "cM", "position",
                         "allele.1", "allele.2")
-snp_info <- snp_info[!duplicated(snp_id)]
+# Batch boundaries use physical BIM rows. Reject duplicates rather than
+# silently dropping variants after Nextflow has assigned those boundaries.
+if (anyNA(snp_info$snp_id) || any(snp_info$snp_id %in% c("", ".", "0", "-9")) ||
+    anyDuplicated(snp_info$snp_id)) {
+  stop("BIM SNP IDs must be nonmissing and unique")
+}
 snp_ids <- snp_info$snp_id
 num_snps <- length(snp_ids)
 
-snps_batch_ids <- snp_ids[start_idx:end_idx]
+if (any(!is.finite(c(start_idx, end_idx))) || start_idx < 1 ||
+    start_idx != floor(start_idx) || end_idx != floor(end_idx) ||
+    end_idx < start_idx || end_idx > num_snps) {
+  stop("Invalid SNP batch bounds")
+}
+snps_batch_ids <- snp_ids[seq.int(start_idx, end_idx)]
 snp_info_batch <- snp_info[match(snps_batch_ids, snp_info$snp_id), ]
 
 # --- Read PLINK sample order from .fam --------------------------------------
@@ -44,14 +61,23 @@ snp_info_batch <- snp_info[match(snps_batch_ids, snp_info$snp_id), ]
 # picks pedigree IDs when unique and falls back to member IDs otherwise,
 # so reading column 2 ourselves is unambiguous.
 fam_file <- paste0(plink_prefix, ".fam")
-fam_data <- fread(fam_file, header = FALSE,
+fam_data <- fread(fam_file, header = FALSE, colClasses = "character",
                   col.names = c("FID", "IID", "PAT", "MAT", "Sex_fam", "Pheno_fam"))
 fam_iids <- as.character(fam_data$IID)
+if (anyNA(fam_iids) || any(!nzchar(fam_iids)) || anyDuplicated(fam_iids)) {
+  stop("FAM IID values must be nonmissing and unique for IID-only matching")
+}
 
 # --- Read genotypes for this batch ------------------------------------------
 cat("\nReading batch", batch_num, ":", start_idx, "-", end_idx, "\n")
 genetic_data_batch <- read.plink(plink_prefix, select.snps = snps_batch_ids)
+if (!identical(colnames(genetic_data_batch$genotypes), snps_batch_ids)) {
+  stop("Genotype SNP order differs from the requested BIM batch")
+}
 genotypes_batch <- as(genetic_data_batch$genotypes, "numeric")
+if (nrow(genotypes_batch) != length(fam_iids)) {
+  stop("Genotype row count differs from FAM sample count")
+}
 
 # --- Align phenotype rows to PLINK sample order by IID ----------------------
 # We do not assume the phenotype file is pre-sorted to match the .fam file.
@@ -60,11 +86,7 @@ genotypes_batch <- as(genetic_data_batch$genotypes, "numeric")
 pheno_idx <- match(fam_iids, phenotype_data$IID)
 n_missing <- sum(is.na(pheno_idx))
 if (n_missing > 0) {
-  missing_iids <- fam_iids[is.na(pheno_idx)]
-  stop(n_missing, " PLINK sample(s) missing from phenotype file. ",
-       "First few: ",
-       paste(head(missing_iids, 10), collapse = ", "),
-       if (n_missing > 10) paste0(" ... (", n_missing, " total)") else "")
+  stop(n_missing, " PLINK sample(s) missing from phenotype file")
 }
 phenotype_data <- phenotype_data[pheno_idx, ]
 

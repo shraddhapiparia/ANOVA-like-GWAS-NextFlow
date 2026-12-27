@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Login shell, so the Conda environment is active in every step.
+        shell: bash -leo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create Conda environment
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+
+      - name: Run Tukey regression tests
+        run: Rscript tests/test_tukey_posthoc.R
+
+      - name: Run production workflow on example data
+        working-directory: workflow
+        env:
+          NXF_ANSI_LOG: "false"
+        run: nextflow run main.nf -profile test
+
+      - name: Compare results with original implementation
+        run: Rscript tests/check_gwas_results.R workflow/results/test/gwas_results.csv

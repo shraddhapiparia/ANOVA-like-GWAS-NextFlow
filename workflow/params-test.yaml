@@ -1,12 +1,7 @@
-# Smoke-test params. Paths must be absolute.
-# Replace /absolute/path/to/repo with the actual path on your system.
-#
-# Example (macOS/Linux):
-#   plink_prefix: "/home/user/ANOVA-like-GWAS-NextFlow/example/example"
-#   pheno_file:   "/home/user/ANOVA-like-GWAS-NextFlow/example/example_pheno.csv"
-#   r_script:     "/home/user/ANOVA-like-GWAS-NextFlow/workflow/snp_anova.R"
-
-plink_prefix: "/absolute/path/to/repo/example/example"
-pheno_file:   "/absolute/path/to/repo/example/example_pheno.csv"
-r_script:     "/absolute/path/to/repo/workflow/snp_anova.R"
-end_snp:      10
+# Optional parameter-file alternative to -profile test.
+# Run from the workflow/ directory.
+# The example has 10 SNPs; batch_size=4 exercises 4+4+2 scatter-gather.
+plink_prefix: "../example/example"
+pheno_file: "../example/example_pheno.csv"
+batch_size: 4
+outdir: "results/test"

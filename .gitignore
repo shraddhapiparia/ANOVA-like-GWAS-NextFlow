@@ -17,6 +17,13 @@ results/
 # SLURM logs
 slurm-*.out
 slurm-*.err
+gwas_driver_*.log
+gwas_driver_*.err
+
+# Nextflow execution reports
+trace-*.txt
+report-*.html
+timeline-*.html
 
 # Endophenotype derivation outputs (generated, not source)
 endophenotype_derivation/outputs/
@@ -30,3 +37,10 @@ __pycache__/
 *.pyc
 .idea/
 .vscode/
+
+# Restricted study data
+/data/
+
+# Local AI development configuration
+/.claude/
+/CLAUDE.md

@@ -1,0 +1,9 @@
+name: anova-gwas-nextflow
+channels:
+  - conda-forge
+dependencies:
+  - r-base=4.3.3
+  - openjdk=17
+  - r-data.table
+  - r-survival
+  - r-matrix
