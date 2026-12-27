@@ -1,14 +1,16 @@
-# TEMPLATE: Fill in all values below with your actual paths before running.
-# Paths can be absolute or relative to the workflow/ directory.
-
-# Path to PLINK binary fileset prefix (without .bed/.bim/.fam extension)
+# Production template. Prefer absolute paths when running on a cluster.
+# Supply the PLINK fileset prefix WITHOUT .bed/.bim/.fam.
 plink_prefix: "/path/to/your/plink_data/prefix"
 
-# Path to phenotype file (tab- or comma-delimited; must contain: Cluster, Age, Sex, PC1-PC10, pc1_clinical, and sample IDs matching PLINK FAM)
+# Required columns: IID, Cluster, Age, Sex, PC1-PC10, pc1_clinical.
 pheno_file: "/path/to/your/phenotype.csv"
 
-# Path to snp_anova.R (absolute path recommended on HPC)
-r_script: "/path/to/repo/workflow/snp_anova.R"
+# SNPs per task. Choose using available memory and observed resource usage.
+batch_size: 500000
+outdir: "results"
 
-# Path to .bim file (same prefix as plink_prefix, with .bim extension)
-bim_file: "/path/to/your/plink_data/prefix.bim"
+# Optional scratch directory for tasks. Shell variables expand on the compute node.
+# tmpdir: "/scratch/$USER"
+
+# Optional override; defaults to the workflow's bundled snp_anova.R.
+# r_script: "/path/to/your/custom_snp_anova.R"

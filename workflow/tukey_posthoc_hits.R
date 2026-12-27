@@ -8,7 +8,14 @@ out_file <- args[4]
 library(data.table)
 library(snpStats)
 
-phenotype_data <- fread(pheno_file)
+phenotype_data <- fread(pheno_file, colClasses = list(character = "IID"))
+if (!"IID" %in% names(phenotype_data)) {
+  stop("Phenotype file is missing required column: IID")
+}
+if (anyNA(phenotype_data$IID) || any(!nzchar(phenotype_data$IID)) ||
+    anyDuplicated(phenotype_data$IID)) {
+  stop("Phenotype IID values must be nonmissing and unique")
+}
 phenotype_data$Cluster <- as.factor(phenotype_data$Cluster)
 
 hits <- fread(hits_file)
@@ -17,18 +24,41 @@ if (!"snp" %in% colnames(hits)) {
   stop("hits_file must contain a column named 'snp'")
 }
 
-hit_snps <- unique(hits$snp)
+hit_snps <- unique(as.character(hits$snp))
 
 cat("Reading", length(hit_snps), "significant SNPs for Tukey post-hoc testing\n")
 
 genetic_data <- read.plink(plink_prefix, select.snps = hit_snps)
 genotypes <- as(genetic_data$genotypes, "numeric")
 
+# read.plink returns SNPs in .bim order, not the order requested, so genotype
+# columns are always looked up by SNP ID below, never by position in hit_snps.
+if (!setequal(colnames(genotypes), hit_snps) ||
+    ncol(genotypes) != length(hit_snps)) {
+  stop("Genotype SNP IDs do not match the requested hits")
+}
+
+# Align phenotype rows to PLINK sample order by IID, as in snp_anova.R.
+fam_data <- fread(paste0(plink_prefix, ".fam"), header = FALSE,
+                  colClasses = "character")
+fam_iids <- fam_data[[2]]
+if (anyNA(fam_iids) || any(!nzchar(fam_iids)) || anyDuplicated(fam_iids)) {
+  stop("FAM IID values must be nonmissing and unique for IID-only matching")
+}
+if (nrow(genotypes) != length(fam_iids)) {
+  stop("Genotype row count differs from FAM sample count")
+}
+pheno_idx <- match(fam_iids, phenotype_data$IID)
+if (anyNA(pheno_idx)) {
+  stop(sum(is.na(pheno_idx)), " PLINK sample(s) missing from phenotype file")
+}
+phenotype_data <- phenotype_data[pheno_idx, ]
+
 tukey_out <- data.frame()
 
 for (i in seq_along(hit_snps)) {
   snp_id <- hit_snps[i]
-  snp_data <- genotypes[, i]
+  snp_data <- genotypes[, snp_id]
 
   anova_model <- aov(
     as.numeric(snp_data) ~ Age + Sex +

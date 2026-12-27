@@ -1,0 +1,10 @@
+name: anova-gwas-nextflow
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - r-base=4.3.3
+  - openjdk=17
+  - r-data.table
+  - bioconductor-snpstats=1.52.0
+  - nextflow=25.10.4
